@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SMS E-Receipt</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  :root{--bg:#f0f2f5;--card:#fff;--header:#1a1a2e;--accent:#16a34a;--accent2:#15803d;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--red:#dc2626;--mono:'Courier New',monospace;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+  header{background:var(--header);color:#fff;padding:16px 24px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.3);}
+  header h1{font-size:1.2rem;font-weight:700;letter-spacing:.5px;}
+  header span{font-size:.75rem;background:var(--accent);padding:2px 8px;border-radius:99px;}
+  .steps{display:flex;gap:0;background:var(--header);padding:0 24px 0;}
+  .step-tab{padding:10px 20px;font-size:.8rem;color:#94a3b8;cursor:pointer;border-bottom:3px solid transparent;transition:.2s;white-space:nowrap;}
+  .step-tab.active{color:#fff;border-bottom-color:var(--accent);}
+  main{max-width:780px;margin:28px auto;padding:0 16px 60px;}
+  .card{background:var(--card);border-radius:14px;padding:24px;margin-bottom:20px;box-shadow:0 1px 4px rgba(0,0,0,.08);}
+  .card h2{font-size:1rem;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+  .card h2 .badge{background:var(--accent);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;}
+  label{display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:4px;margin-top:12px;}
+  input[type=text],input[type=password],input[type=tel]{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem;outline:none;transition:.2s;}
+  input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(22,163,74,.12);}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 20px;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:.18s;}
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-primary:hover{background:var(--accent2);}
+  .btn-secondary{background:#e2e8f0;color:var(--text);}
+  .btn-secondary:hover{background:#cbd5e1;}
+  .btn-danger{background:#fee2e2;color:var(--red);}
+  .btn-danger:hover{background:#fecaca;}
+  .btn-sm{padding:6px 12px;font-size:.78rem;}
+  .row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .upload-zone{border:2px dashed var(--border);border-radius:10px;padding:32px;text-align:center;cursor:pointer;transition:.2s;background:#fafafa;}
+  .upload-zone:hover{border-color:var(--accent);background:#f0fdf4;}
+  .upload-zone input{display:none;}
+  .upload-zone p{color:var(--muted);font-size:.85rem;margin-top:6px;}
+  #preview-wrap{margin-top:14px;text-align:center;}
+  #preview-img{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--border);display:none;}
+  .progress{height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:12px;display:none;}
+  .progress-bar{height:100%;background:var(--accent);width:0;transition:width .4s;animation:pulse 1.2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+  table{width:100%;border-collapse:collapse;font-size:.85rem;}
+  th{background:#f8fafc;padding:8px 10px;text-align:left;font-weight:600;font-size:.78rem;color:var(--muted);border-bottom:2px solid var(--border);}
+  td{padding:6px 6px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  td input{border:1px solid transparent;border-radius:6px;padding:4px 6px;width:100%;font-size:.85rem;background:transparent;}
+  td input:focus{border-color:var(--accent);background:#fff;outline:none;}
+  .total-row td{font-weight:700;font-size:.95rem;background:#f0fdf4;}
+  .receipt-box{font-family:var(--mono);background:#1e293b;color:#e2e8f0;border-radius:10px;padding:18px;font-size:.82rem;line-height:1.6;white-space:pre-wrap;word-break:break-all;}
+  .char-count{font-size:.75rem;color:var(--muted);margin-top:6px;}
+  details summary{cursor:pointer;font-size:.82rem;color:var(--muted);padding:8px 0;user-select:none;}
+  #raw-text{font-family:var(--mono);font-size:.78rem;background:#f8fafc;padding:12px;border-radius:8px;white-space:pre-wrap;max-height:200px;overflow-y:auto;margin-top:8px;border:1px solid var(--border);}
+  .msg{padding:10px 14px;border-radius:8px;font-size:.85rem;margin-top:12px;display:none;}
+  .msg.success{background:#dcfce7;color:#15803d;display:block;}
+  .msg.error{background:#fee2e2;color:#dc2626;display:block;}
+  .section{display:none;}
+  .section.active{display:block;}
+  .phone-row{display:flex;gap:10px;align-items:flex-end;}
+  .phone-row input{flex:1;}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media(max-width:520px){.steps{overflow-x:auto;}.step-tab{padding:10px 14px;font-size:.75rem;}main{margin:16px auto;}}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🧾 SMS E-Receipt <span>Merchant</span></h1>
+  </div>
+  <button class="btn btn-secondary" onclick="downloadExcel()" style="margin-left:auto;font-size:.78rem;padding:7px 14px;">📥 Download Excel</button>
+</header>
+
+<div class="steps">
+  <div class="step-tab active" onclick="goTo(1)" id="tab1">⚙️ Setup</div>
+  <div class="step-tab" onclick="goTo(2)" id="tab2">📷 Upload</div>
+  <div class="step-tab" onclick="goTo(3)" id="tab3">✏️ Review</div>
+  <div class="step-tab" onclick="goTo(4)" id="tab4">📤 Send SMS</div>
+</div>
+
+<main>
+
+<!-- ── STEP 1: SETUP ── -->
+<div class="section active" id="sec1">
+  <div class="card">
+    <h2><span class="badge">1</span>Shop Settings</h2>
+    <label>Shop Name</label>
+    <input type="text" id="shopName" placeholder="e.g. Ravi Stores"/>
+    <label>City</label>
+    <input type="text" id="city" placeholder="e.g. Chennai"/>
+    <label>OCR.space API Key</label>
+    <input type="text" id="ocrApiKey" placeholder="helloworld"/>
+    <label>SMS Gateway URL (from Android app)</label>
+    <input type="text" id="gatewayUrl" placeholder="http://192.168.0.158:8080"/>
+    <div class="row-btns">
+      <button class="btn btn-primary" onclick="saveSettings()">💾 Save Settings</button>
+    </div>
+    <div id="settings-msg" class="msg"></div>
+  </div>
+</div>
+
+<!-- ── STEP 2: UPLOAD ── -->
+<div class="section" id="sec2">
+  <div class="card">
+    <h2><span class="badge">2</span>Upload Bill Image</h2>
+    <div class="upload-zone" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" accept="image/jpeg,image/png" onchange="onFileSelect(event)"/>
+      <div style="font-size:2.5rem">📂</div>
+      <p>Click to choose a JPG / PNG bill photo</p>
+    </div>
+    <div id="preview-wrap">
+      <img id="preview-img" alt="Bill preview"/>
+    </div>
+    <div class="progress" id="ocr-progress"><div class="progress-bar" id="ocr-bar" style="width:60%"></div></div>
+    <div class="row-btns">
+      <button class="btn btn-primary" id="ocr-btn" onclick="runOcr()" disabled>🔍 Read Bill (OCR)</button>
+    </div>
+    <div id="ocr-msg" class="msg"></div>
+  </div>
+</div>
+
+<!-- ── STEP 3: REVIEW ── -->
+<div class="section" id="sec3">
+  <div class="card">
+    <h2><span class="badge">3</span>Review Items</h2>
+    <table id="items-table">
+      <thead><tr><th>Item Name</th><th style="width:70px">Qty</th><th style="width:90px">Price (₹)</th><th style="width:40px"></th></tr></thead>
+      <tbody id="items-body"></tbody>
+      <tfoot>
+        <tr class="total-row">
+          <td colspan="2" style="text-align:right;padding-right:10px">TOTAL</td>
+          <td><input type="number" id="total-override" step="0.01" placeholder="auto" style="font-weight:700"/></td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="row-btns">
+      <button class="btn btn-secondary btn-sm" onclick="addRow()">➕ Add Row</button>
+      <button class="btn btn-primary" onclick="goTo(4)">Next → Send SMS</button>
+    </div>
+    <details style="margin-top:16px">
+      <summary>📄 Raw OCR Text</summary>
+      <div id="raw-text">No OCR run yet.</div>
+    </details>
+  </div>
+</div>
+
+<!-- ── STEP 4: SEND SMS ── -->
+<div class="section" id="sec4">
+  <div class="card">
+    <h2><span class="badge">4</span>Send SMS Receipt</h2>
+    <label>Customer Mobile Number</label>
+    <div class="phone-row">
+      <input type="tel" id="phone" maxlength="10" placeholder="10-digit number" oninput="updatePreview()"/>
+    </div>
+    <label style="margin-top:16px">SMS Preview</label>
+    <div class="receipt-box" id="sms-preview">—</div>
+    <div class="char-count" id="char-count"></div>
+    <div class="row-btns">
+      <button class="btn btn-primary" id="send-btn" onclick="sendSms()">📨 Send SMS</button>
+      <button class="btn btn-secondary" onclick="resetToStep2()">🔄 Send Another Bill</button>
+    </div>
+    <div id="sms-msg" class="msg"></div>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ── Local-mode shim (mocks google.script.run for localhost preview) ──
+if(typeof google === 'undefined' || !google.script){
+  window.google = { script: { run: {} } };
+  (function(){
+    var _store = JSON.parse(localStorage.getItem('smsReceipt_settings')||'{}');
+    function chain(serverFn){ var _ok=function(){},_fail=function(){}; var obj={withSuccessHandler:function(f){_ok=f;return obj;},withFailureHandler:function(f){_fail=f;return obj;}}; obj.getSettings=function(){ _ok({shopName:_store.shopName||'',city:_store.city||'',ocrApiKey:_store.ocrApiKey||'helloworld',gatewayUrl:_store.gatewayUrl||'http://192.168.0.158:8080'}); }; obj.saveSettings=function(s){ localStorage.setItem('smsReceipt_settings',JSON.stringify(s)); _store=s; _ok({success:true}); }; obj.runOcr=function(base64,key){ fetch('https://api.ocr.space/parse/image',{method:'POST',headers:{'apikey':key||'helloworld'},body:(function(){var fd=new FormData();fd.append('base64Image',base64);fd.append('language','eng');fd.append('isOverlayRequired','false');fd.append('detectOrientation','true');fd.append('scale','true');fd.append('isTable','true');fd.append('OCREngine','2');return fd;})()}).then(function(r){return r.json();}).then(function(b){if(b.ParsedResults&&b.ParsedResults.length){_ok({success:true,text:b.ParsedResults.map(function(r){return r.ParsedText;}).join('\n')});}else{_ok({success:false,error:b.ErrorMessage||'OCR returned no results'});}}).catch(function(e){_fail({message:e.toString()});}); }; return obj; } google.script.run = chain();
+  })();
+}
+
+// ── State ──
+var state = { rawText:'', items:[], base64:'', settings:{} };
+
+// ── Navigation ──
+function goTo(n){
+  [1,2,3,4].forEach(function(i){
+    document.getElementById('sec'+i).classList.toggle('active', i===n);
+    document.getElementById('tab'+i).classList.toggle('active', i===n);
+  });
+  if(n===4) updatePreview();
+}
+
+// ── Load settings on boot ──
+window.onload = function(){
+  google.script.run.withSuccessHandler(function(s){
+    state.settings = s;
+    document.getElementById('shopName').value    = s.shopName    || '';
+    document.getElementById('city').value         = s.city        || '';
+    document.getElementById('ocrApiKey').value    = s.ocrApiKey   || 'helloworld';
+    document.getElementById('gatewayUrl').value   = s.gatewayUrl  || 'http://192.168.0.158:8080';
+  }).withFailureHandler(function(e){ console.warn('loadSettings err', e); })
+  .getSettings();
+};
+
+// ── Save settings ──
+function saveSettings(){
+  var s = {
+    shopName    : document.getElementById('shopName').value.trim(),
+    city        : document.getElementById('city').value.trim(),
+    ocrApiKey   : document.getElementById('ocrApiKey').value.trim() || 'helloworld',
+    gatewayUrl  : document.getElementById('gatewayUrl').value.trim()
+  };
+  google.script.run
+    .withSuccessHandler(function(){ showMsg('settings-msg','✅ Settings saved!','success'); state.settings=s; })
+    .withFailureHandler(function(e){ showMsg('settings-msg','❌ '+e.message,'error'); })
+    .saveSettings(s);
+}
+
+// ── File select & preview ──
+function onFileSelect(e){
+  var file = e.target.files[0];
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(ev){
+    state.base64 = ev.target.result;
+    var img = document.getElementById('preview-img');
+    img.src = ev.target.result;
+    img.style.display = 'block';
+    document.getElementById('ocr-btn').disabled = false;
+    showMsg('ocr-msg','','');
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Run OCR (Tesseract.js — runs in browser, free, accurate) ──
+function runOcr(){
+  if(!state.base64){ showMsg('ocr-msg','⚠️ Please select an image first.','error'); return; }
+  setLoading('ocr-btn', true, '🔍 Reading…');
+  document.getElementById('ocr-progress').style.display='block';
+  showMsg('ocr-msg','','');
+
+  Tesseract.recognize(state.base64, 'eng', {
+    logger: function(m){
+      if(m.status === 'recognizing text' && m.progress){
+        document.getElementById('ocr-bar').style.width = Math.round(m.progress*100)+'%';
+      }
+    }
+  }).then(function(result){
+    setLoading('ocr-btn', false, '🔍 Read Bill (OCR)');
+    document.getElementById('ocr-progress').style.display='none';
+    state.rawText = result.data.text || '';
+    document.getElementById('raw-text').textContent = state.rawText || '(empty)';
+    parseOcrText(state.rawText);
+    goTo(3);
+  }).catch(function(err){
+    setLoading('ocr-btn', false, '🔍 Read Bill (OCR)');
+    document.getElementById('ocr-progress').style.display='none';
+    showMsg('ocr-msg','❌ OCR failed: '+err,'error');
+  });
+}
+
+// ── Parse OCR text into item rows ──
+function parseOcrText(text){
+  var lines = text.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
+  var items = [];
+  // Patterns: "Item name ... 50" or "Item  x2  50.00"
+  var priceRe = /(\d+(?:\.\d{1,2})?)\s*$/;
+  var qtyRe   = /[xX×]\s*(\d+)/;
+  lines.forEach(function(line){
+    var pm = line.match(priceRe);
+    if(!pm) return;
+    var price = parseFloat(pm[1]);
+    if(price < 1 || price > 99999) return;
+    var rest  = line.replace(pm[0],'').trim();
+    var qty   = 1;
+    var qm    = rest.match(qtyRe);
+    if(qm){ qty = parseInt(qm[1]); rest = rest.replace(qm[0],'').trim(); }
+    var name  = rest.replace(/[-–—:.,]+$/,'').trim();
+    if(name.length < 2) return;
+    items.push({ name: name, qty: qty, price: price });
+  });
+  state.items = items.length ? items : [{ name:'', qty:1, price:0 }];
+  renderTable();
+}
+
+// ── Table rendering ──
+function renderTable(){
+  var tbody = document.getElementById('items-body');
+  tbody.innerHTML = '';
+  state.items.forEach(function(item, i){
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td><input value="'+esc(item.name)+'" oninput="updateItem('+i+',\'name\',this.value)" placeholder="Item name"/></td>'+
+      '<td><input type="number" value="'+item.qty+'" min="1" oninput="updateItem('+i+',\'qty\',this.value)" style="width:56px"/></td>'+
+      '<td><input type="number" value="'+item.price+'" min="0" step="0.01" oninput="updateItem('+i+',\'price\',this.value)"/></td>'+
+      '<td><button class="btn btn-danger btn-sm" onclick="deleteRow('+i+')">✕</button></td>';
+    tbody.appendChild(tr);
+  });
+  recalcTotal();
+}
+
+function esc(s){ return String(s).replace(/"/g,'&quot;'); }
+
+function updateItem(i, field, val){
+  state.items[i][field] = (field==='name') ? val : parseFloat(val)||0;
+  recalcTotal();
+}
+
+function addRow(){
+  state.items.push({ name:'', qty:1, price:0 });
+  renderTable();
+  var inputs = document.querySelectorAll('#items-body tr:last-child input');
+  if(inputs.length) inputs[0].focus();
+}
+
+function deleteRow(i){
+  state.items.splice(i,1);
+  if(!state.items.length) state.items.push({ name:'', qty:1, price:0 });
+  renderTable();
+}
+
+function recalcTotal(){
+  var sum = state.items.reduce(function(a,it){ return a + (parseFloat(it.qty)||1)*(parseFloat(it.price)||0); },0);
+  var ov  = document.getElementById('total-override');
+  if(!ov.value) ov.placeholder = '₹ '+sum.toFixed(2);
+  updatePreview();
+}
+
+// ── SMS Preview ──
+function updatePreview(){
+  var shop  = (state.settings.shopName || document.getElementById('shopName').value || 'Shop').trim();
+  var city  = (state.settings.city     || document.getElementById('city').value     || '').trim();
+  var items = state.items.filter(function(it){ return it.name && it.price > 0; });
+  var total = parseFloat(document.getElementById('total-override') && document.getElementById('total-override').value) ||
+              items.reduce(function(a,it){ return a+(parseFloat(it.qty)||1)*(parseFloat(it.price)||0); },0);
+
+  var line  = '-------------------';
+  var head  = 'Bill from '+shop+(city?', '+city:'');
+  var body  = items.map(function(it){
+    var label = it.name.substring(0,14);
+    var qty   = parseInt(it.qty)||1;
+    var pr    = 'Rs.'+(parseFloat(it.price)||0).toFixed(0);
+    var left  = label+' x'+qty;
+    var spaces= Math.max(1, 19-left.length-pr.length);
+    return left + Array(spaces+1).join(' ') + pr;
+  }).join('\n');
+
+  var sms = head+'\n'+line+'\n'+body+'\n'+line+'\nTOTAL: Rs.'+total.toFixed(0)+'\nThank you! Visit again.';
+  document.getElementById('sms-preview').textContent = sms;
+
+  var len   = sms.length;
+  var parts = Math.ceil(len / 160);
+  document.getElementById('char-count').textContent = len+' characters · '+parts+' SMS part'+(parts>1?'s':'');
+}
+
+// ── Send SMS ──
+function sendSms(){
+  var phone = document.getElementById('phone').value.replace(/\D/g,'');
+  if(phone.length !== 10){ showMsg('sms-msg','⚠️ Enter a valid 10-digit mobile number.','error'); return; }
+  var message = document.getElementById('sms-preview').textContent;
+  if(!message || message==='—'){ showMsg('sms-msg','⚠️ Nothing to send.','error'); return; }
+  var s = state.settings;
+  var gwUrl = (s.gatewayUrl || document.getElementById('gatewayUrl').value || '').trim();
+  if(!gwUrl){ showMsg('sms-msg','⚠️ Gateway URL not set. Go to Setup.','error'); return; }
+
+  setLoading('send-btn', true, '📨 Sending…');
+  showMsg('sms-msg','','');
+
+  // Send SMS via Gateway URL
+  // NOTE: When hosted on Vercel (HTTPS), this URL MUST be HTTPS (e.g. ngrok or Textbee)
+  // because browsers block HTTP requests from HTTPS sites (Mixed Content).
+  var endpoint = gwUrl.replace(/\/$/,'') + '/send-sms';
+
+  fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: phone,
+      message: message
+    })
+  })
+  .then(function(res){
+    if(res.ok || res.type === 'opaque') {
+      setLoading('send-btn', false, '📨 Send SMS');
+      showMsg('sms-msg','✅ SMS request sent to gateway!','success');
+      saveBill(phone, message);
+    } else {
+      return res.text().then(function(body){
+        setLoading('send-btn', false, '📨 Send SMS');
+        showMsg('sms-msg','❌ Gateway error: '+body,'error');
+      });
+    }
+  })
+  .catch(function(err){
+    setLoading('send-btn', false, '📨 Send SMS');
+    showMsg('sms-msg','❌ Cannot reach gateway. If on Vercel, ensure gateway is HTTPS (ngrok/Textbee). Error: '+err,'error');
+  });
+}
+
+// ── Save bill after successful SMS ──
+function saveBill(phone, smsText){
+  var s = state.settings;
+  var items = state.items.filter(function(it){ return it.name && it.price > 0; });
+  var total = parseFloat(document.getElementById('total-override').value) ||
+              items.reduce(function(a,it){ return a+(parseFloat(it.qty)||1)*(parseFloat(it.price)||0); },0);
+
+  // Save to localStorage for Excel download
+  var now = new Date();
+  var record = {
+    date: now.toLocaleDateString('en-IN'),
+    time: now.toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'}),
+    phone: phone,
+    shopName: s.shopName || '',
+    city: s.city || '',
+    items: items.map(function(it){ return it.name+' x'+it.qty+' Rs.'+it.price; }).join(' | '),
+    total: total,
+    itemCount: items.length
+  };
+  var bills = JSON.parse(localStorage.getItem('smsReceipt_bills') || '[]');
+  bills.push(record);
+  localStorage.setItem('smsReceipt_bills', JSON.stringify(bills));
+}
+
+// ── Download bills as Excel (.xlsx) ──
+function downloadExcel(){
+  var bills = JSON.parse(localStorage.getItem('smsReceipt_bills') || '[]');
+  if(!bills.length){
+    alert('No bills saved yet. Send at least one SMS receipt first.');
+    return;
+  }
+
+  // Build worksheet data
+  var header = ['Date', 'Time', 'Phone', 'Shop Name', 'City', 'Items', 'Total (Rs.)', 'Item Count'];
+  var rows = bills.map(function(b){
+    return [b.date, b.time, b.phone, b.shopName, b.city, b.items, b.total, b.itemCount];
+  });
+  rows.unshift(header);
+
+  // Create workbook
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+
+  // Set column widths
+  ws['!cols'] = [
+    {wch:12}, {wch:8}, {wch:12}, {wch:18}, {wch:14}, {wch:50}, {wch:12}, {wch:10}
+  ];
+
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Bills');
+
+  // Download
+  var fileName = 'SMS_Receipt_Bills_' + new Date().toISOString().slice(0,10) + '.xlsx';
+  XLSX.writeFile(wb, fileName);
+}
+
+// ── Reset to Step 2 ──
+function resetToStep2(){
+  state.base64 = '';
+  state.rawText = '';
+  state.items = [{ name:'', qty:1, price:0 }];
+  document.getElementById('fileInput').value = '';
+  document.getElementById('preview-img').style.display='none';
+  document.getElementById('ocr-btn').disabled = true;
+  document.getElementById('phone').value = '';
+  document.getElementById('total-override').value = '';
+  showMsg('ocr-msg','','');
+  showMsg('sms-msg','','');
+  renderTable();
+  goTo(2);
+}
+
+// ── Helpers ──
+function showMsg(id, text, type){
+  var el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg ' + (type||'');
+  if(type) el.style.display='block'; else el.style.display='none';
+}
+
+function setLoading(id, loading, label){
+  var btn = document.getElementById(id);
+  if(loading){
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> '+label;
+  } else {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+// Init table
+state.items = [{ name:'', qty:1, price:0 }];
+renderTable();
+</script>
+</body>
+</html>
